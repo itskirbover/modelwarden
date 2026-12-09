@@ -1,0 +1,21 @@
+# Binaries
+modelwarden
+*.exe
+*.out
+*.test
+
+# Coverage & profiling
+coverage.out
+*.prof
+
+# Demo / generated output
+demo-models/
+report.html
+report.sarif
+report.json
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
