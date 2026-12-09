@@ -189,3 +189,37 @@ func TestParseGGUFNestedArrayDepthCap(t *testing.T) {
 		t.Fatalf("expected MW-GGUF-001 when nested array depth exceeds cap, got %+v", res.Findings)
 	}
 }
+
+func TestParseSafetensorsTrailingBytesAndInvalidUTF8(t *testing.T) {
+	// 1. Trailing unreferenced bytes after declared tensor range
+	payload := make([]byte, 16) // tensor only covers [0, 8], leaving 8 trailing bytes
+	withTrailing := buildTestSafetensors(t, map[string]any{
+		"w": map[string]any{"dtype": "F32", "shape": []int{2}, "data_offsets": []int{0, 8}},
+	}, payload)
+	res := ParseSafetensors("trailing.safetensors", withTrailing)
+	foundTrailing := false
+	for _, f := range res.Findings {
+		if f.RuleID == "MW-ST-007" {
+			foundTrailing = true
+		}
+	}
+	if !foundTrailing {
+		t.Fatalf("expected MW-ST-007 for trailing unreferenced bytes, got %+v", res.Findings)
+	}
+
+	// 2. Invalid UTF-8 byte sequence in JSON header
+	badHdr := []byte{0x7b, 0xff, 0xfe, 0x7d}
+	var raw bytes.Buffer
+	_ = binary.Write(&raw, binary.LittleEndian, uint64(len(badHdr)))
+	raw.Write(badHdr)
+	utfRes := ParseSafetensors("badutf8.safetensors", raw.Bytes())
+	foundUTF := false
+	for _, f := range utfRes.Findings {
+		if f.RuleID == "MW-ST-003" {
+			foundUTF = true
+		}
+	}
+	if !foundUTF {
+		t.Fatalf("expected MW-ST-003 for non-UTF8 header, got %+v", utfRes.Findings)
+	}
+}
