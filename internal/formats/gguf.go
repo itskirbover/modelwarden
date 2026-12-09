@@ -30,6 +30,7 @@ const (
 	maxGGUFKVCount    = 100_000
 	maxGGUFStringSize = 8 * 1024 * 1024 // 8 MiB
 	maxGGUFArrayLen   = 1_000_000
+	maxGGUFArrayDepth = 16
 )
 
 var jinjaSSTIPatterns = []*regexp.Regexp{
@@ -135,8 +136,11 @@ func ParseGGUF(path string, data []byte) ParsedArtifact {
 		return s, true
 	}
 
-	var skipValue func(vtype uint32) (string, bool)
-	skipValue = func(vtype uint32) (string, bool) {
+	var skipValue func(vtype uint32, depth int) (string, bool)
+	skipValue = func(vtype uint32, depth int) (string, bool) {
+		if depth > maxGGUFArrayDepth {
+			return "", false
+		}
 		switch vtype {
 		case ggufTypeUint8, ggufTypeInt8, ggufTypeBool:
 			if pos+1 > n {
@@ -173,7 +177,7 @@ func ParseGGUF(path string, data []byte) ParsedArtifact {
 				return "", false
 			}
 			for i := uint64(0); i < count; i++ {
-				if _, ok := skipValue(elemType); !ok {
+				if _, ok := skipValue(elemType, depth+1); !ok {
 					return "", false
 				}
 			}
@@ -204,7 +208,7 @@ func ParseGGUF(path string, data []byte) ParsedArtifact {
 		if !ok {
 			break
 		}
-		val, ok := skipValue(vtype)
+		val, ok := skipValue(vtype, 0)
 		if !ok {
 			out.Findings = append(out.Findings, model.Finding{
 				RuleID:         "MW-GGUF-001",

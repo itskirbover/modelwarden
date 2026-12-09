@@ -133,8 +133,15 @@ func ParsePyTorch(path string, data []byte) ParsedArtifact {
 }
 
 func isUnsafeArchivePath(name string) bool {
+	if strings.ContainsRune(name, '\x00') {
+		return true
+	}
 	cleaned := strings.ReplaceAll(name, "\\", "/")
 	if strings.HasPrefix(cleaned, "/") {
+		return true
+	}
+	// Detect Windows drive-qualified absolute paths such as "C:/Windows/..." or "D:evil"
+	if len(cleaned) >= 2 && ((cleaned[0] >= 'a' && cleaned[0] <= 'z') || (cleaned[0] >= 'A' && cleaned[0] <= 'Z')) && cleaned[1] == ':' {
 		return true
 	}
 	for _, seg := range strings.Split(cleaned, "/") {

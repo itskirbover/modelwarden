@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/itskirbover/modelwarden/internal/model"
 )
@@ -81,6 +82,21 @@ func ParseSafetensors(path string, data []byte) ParsedArtifact {
 	headerBytes := data[8 : 8+headerLen]
 	payload := data[8+headerLen:]
 	payloadLen := int64(len(payload))
+
+	if !utf8.Valid(headerBytes) {
+		out.Findings = append(out.Findings, model.Finding{
+			RuleID:         "MW-ST-003",
+			Title:          "Non-UTF8 Bytes in Safetensors JSON Header",
+			Severity:       model.SeverityMedium,
+			Category:       model.CategoryFormatIntegrity,
+			CWE:            "CWE-20",
+			Location:       path,
+			Evidence:       fmt.Sprintf("header_len=%d", headerLen),
+			Description:    "The Safetensors specification requires the JSON header to be valid UTF-8.",
+			Recommendation: "Reject Safetensors files containing invalid UTF-8 header encodings.",
+		})
+		return out
+	}
 
 	var rawHeader map[string]json.RawMessage
 	if err := json.Unmarshal(headerBytes, &rawHeader); err != nil {
@@ -196,6 +212,29 @@ func ParseSafetensors(path string, data []byte) ParsedArtifact {
 				Evidence:       fmt.Sprintf("%s[%d..%d] overlaps %s[%d..%d]", spans[i-1].name, spans[i-1].start, spans[i-1].end, spans[i].name, spans[i].start, spans[i].end),
 				Description:    "Two tensors reference overlapping regions of the Safetensors buffer, violating the Safetensors specification and potentially indicating weight aliasing or tampering.",
 				Recommendation: "Reject Safetensors checkpoints with overlapping tensor ranges.",
+			})
+		}
+	}
+
+	// Check for unreferenced trailing bytes beyond the last tensor (hidden payload / polyglot smuggling)
+	if len(spans) > 0 {
+		maxEnd := int64(0)
+		for _, sp := range spans {
+			if sp.end > maxEnd {
+				maxEnd = sp.end
+			}
+		}
+		if payloadLen > maxEnd {
+			out.Findings = append(out.Findings, model.Finding{
+				RuleID:         "MW-ST-007",
+				Title:          "Unreferenced Trailing Payload Bytes in Safetensors File",
+				Severity:       model.SeverityMedium,
+				Category:       model.CategoryFormatIntegrity,
+				CWE:            "CWE-506",
+				Location:       path,
+				Evidence:       fmt.Sprintf("max_tensor_end=%d payload_len=%d trailing=%d bytes", maxEnd, payloadLen, payloadLen-maxEnd),
+				Description:    "Extra bytes exist after the highest declared tensor offset. The Safetensors spec disallows unindexed trailing data, which can hide smuggled payloads or polyglot archives.",
+				Recommendation: "Inspect trailing bytes and re-export the checkpoint cleanly.",
 			})
 		}
 	}

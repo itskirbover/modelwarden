@@ -82,3 +82,22 @@ func TestFloat16Conversion(t *testing.T) {
 		t.Errorf("expected NaN, got %f", got)
 	}
 }
+
+func TestComputeStatsExtremeFiniteNoOverflow(t *testing.T) {
+	vals := make([]float64, 128)
+	for i := range vals {
+		vals[i] = 1e100
+	}
+	vals[0] = 1e200
+
+	st := computeStats("huge.weight", "F64", []int64{128}, 128, vals)
+	if math.IsNaN(st.Kurtosis) || math.IsInf(st.Kurtosis, 0) {
+		t.Fatalf("expected finite kurtosis on extreme float64 values, got %v", st.Kurtosis)
+	}
+	if math.IsNaN(st.L2Norm) || math.IsInf(st.L2Norm, 0) {
+		t.Fatalf("expected finite L2Norm on extreme float64 values, got %v", st.L2Norm)
+	}
+	if st.MaxAbsZScore < 10.0 {
+		t.Fatalf("expected large Z-score for 1e200 outlier, got %v", st.MaxAbsZScore)
+	}
+}
