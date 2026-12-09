@@ -139,3 +139,22 @@ func TestParseNumPyObjectDType(t *testing.T) {
 		t.Fatalf("expected MW-NPY-003 and MW-PKL-001, got %+v", res.Findings)
 	}
 }
+
+func TestUnsafeArchivePathHardening(t *testing.T) {
+	unsafe := []string{
+		"../escape.pkl",
+		"archive/../../etc/passwd",
+		"/etc/shadow",
+		`C:\Windows\System32\evil.dll`,
+		"D:relative_drive_escape",
+		"archive/data.pkl\x00.txt",
+	}
+	for _, p := range unsafe {
+		if !isUnsafeArchivePath(p) {
+			t.Errorf("expected %q to be flagged as unsafe archive path", p)
+		}
+	}
+	if isUnsafeArchivePath("archive/data.pkl") {
+		t.Errorf("expected archive/data.pkl to be safe")
+	}
+}
