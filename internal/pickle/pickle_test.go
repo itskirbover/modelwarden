@@ -91,3 +91,21 @@ func TestAnalyzeBenignTorchAllowlist(t *testing.T) {
 		t.Fatalf("expected 0 findings for benign OrderedDict pickle, got %+v", res.Findings)
 	}
 }
+
+func TestDisassembleUnsignedLengthOverflow(t *testing.T) {
+	// BINUNICODE8 with 0xFFFFFFFFFFFFFFFF length must fail safely without integer wraparound.
+	payload := []byte{0x80, 0x04, 0x8d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+	res := Analyze(payload, "overflow.pkl")
+	if !res.Disassembly.Truncated || !strings.Contains(res.Disassembly.ParseWarning, "exceeds remaining") {
+		t.Fatalf("expected truncation warning for 64-bit length overflow, got %+v", res.Disassembly)
+	}
+	foundMalformed := false
+	for _, f := range res.Findings {
+		if f.RuleID == "MW-PKL-006" {
+			foundMalformed = true
+		}
+	}
+	if !foundMalformed {
+		t.Fatalf("expected MW-PKL-006 finding on overflowed BINUNICODE8, got %+v", res.Findings)
+	}
+}

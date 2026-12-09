@@ -181,15 +181,16 @@ func Disassemble(data []byte) Disassembly {
 			lb, ok := readBytes(4)
 			if !ok {
 				res.Truncated = true
+				res.ParseWarning = fmt.Sprintf("truncated BINUNICODE length at offset %d", offset)
 				return res
 			}
-			slen := int(binary.LittleEndian.Uint32(lb))
-			s, ok := readBytes(slen)
-			if !ok {
+			uLen := uint64(binary.LittleEndian.Uint32(lb))
+			if uLen > uint64(n-pos) {
 				res.Truncated = true
-				res.ParseWarning = fmt.Sprintf("truncated BINUNICODE at offset %d", offset)
+				res.ParseWarning = fmt.Sprintf("BINUNICODE length %d exceeds remaining %d bytes at offset %d", uLen, n-pos, offset)
 				return res
 			}
+			s, _ := readBytes(int(uLen))
 			res.Instructions = append(res.Instructions, Instruction{
 				Offset: offset, Opcode: op, Name: "BINUNICODE", Arg: truncatePreview(string(s), 256),
 			})
@@ -198,15 +199,16 @@ func Disassemble(data []byte) Disassembly {
 			lb, ok := readBytes(8)
 			if !ok {
 				res.Truncated = true
+				res.ParseWarning = fmt.Sprintf("truncated BINUNICODE8 length at offset %d", offset)
 				return res
 			}
-			slen := int(binary.LittleEndian.Uint64(lb))
-			s, ok := readBytes(slen)
-			if !ok {
+			uLen := binary.LittleEndian.Uint64(lb)
+			if uLen > uint64(n-pos) {
 				res.Truncated = true
-				res.ParseWarning = fmt.Sprintf("truncated BINUNICODE8 at offset %d", offset)
+				res.ParseWarning = fmt.Sprintf("BINUNICODE8 length %d exceeds remaining %d bytes at offset %d", uLen, n-pos, offset)
 				return res
 			}
+			s, _ := readBytes(int(uLen))
 			res.Instructions = append(res.Instructions, Instruction{
 				Offset: offset, Opcode: op, Name: "BINUNICODE8", Arg: truncatePreview(string(s), 256),
 			})
@@ -301,16 +303,18 @@ func Disassemble(data []byte) Disassembly {
 			lb, ok := readBytes(8)
 			if !ok {
 				res.Truncated = true
+				res.ParseWarning = fmt.Sprintf("truncated %s length at offset %d", name, offset)
 				return res
 			}
-			slen := int(binary.LittleEndian.Uint64(lb))
-			if slen < 0 || slen > n-pos {
+			uLen := binary.LittleEndian.Uint64(lb)
+			if uLen > uint64(n-pos) {
 				res.Truncated = true
+				res.ParseWarning = fmt.Sprintf("%s length %d exceeds remaining %d bytes at offset %d", name, uLen, n-pos, offset)
 				return res
 			}
-			pos += slen
+			pos += int(uLen)
 			res.Instructions = append(res.Instructions, Instruction{
-				Offset: offset, Opcode: op, Name: name, IntArg: int64(slen),
+				Offset: offset, Opcode: op, Name: name, IntArg: int64(uLen),
 			})
 
 		// Memo operations
