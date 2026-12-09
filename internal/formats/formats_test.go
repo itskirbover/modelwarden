@@ -158,3 +158,34 @@ func TestUnsafeArchivePathHardening(t *testing.T) {
 		t.Errorf("expected archive/data.pkl to be safe")
 	}
 }
+
+func TestParseGGUFNestedArrayDepthCap(t *testing.T) {
+	var buf bytes.Buffer
+	buf.WriteString("GGUF")
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(3))
+	_ = binary.Write(&buf, binary.LittleEndian, uint64(0))
+	_ = binary.Write(&buf, binary.LittleEndian, uint64(1))
+
+	key := "nested_bomb"
+	_ = binary.Write(&buf, binary.LittleEndian, uint64(len(key)))
+	buf.WriteString(key)
+	_ = binary.Write(&buf, binary.LittleEndian, ggufTypeArray)
+	for i := 0; i < maxGGUFArrayDepth+4; i++ {
+		_ = binary.Write(&buf, binary.LittleEndian, ggufTypeArray)
+		_ = binary.Write(&buf, binary.LittleEndian, uint64(1))
+	}
+	_ = binary.Write(&buf, binary.LittleEndian, ggufTypeUint8)
+	_ = binary.Write(&buf, binary.LittleEndian, uint64(1))
+	buf.WriteByte(0)
+
+	res := ParseGGUF("nested.gguf", buf.Bytes())
+	foundMalformed := false
+	for _, f := range res.Findings {
+		if f.RuleID == "MW-GGUF-001" {
+			foundMalformed = true
+		}
+	}
+	if !foundMalformed {
+		t.Fatalf("expected MW-GGUF-001 when nested array depth exceeds cap, got %+v", res.Findings)
+	}
+}
