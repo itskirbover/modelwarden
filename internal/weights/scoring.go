@@ -90,7 +90,7 @@ func ScoreFindings(findings []model.Finding) model.RiskSummary {
 func basePoints(sev model.Severity) int {
 	switch sev {
 	case model.SeverityCritical:
-		return 65
+		return 80
 	case model.SeverityHigh:
 		return 35
 	case model.SeverityMedium:
