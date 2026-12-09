@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit & integration tests with race detector
+        run: go test -v -race -cover ./...
+
+      - name: Build CLI binary
+        run: go build -o ./modelwarden ./cmd/modelwarden
+
+      - name: Smoke test demo, SARIF, HTML, and fail-on gating
+        run: |
+          ./modelwarden version
+          ./modelwarden demo --out ./tmp-demo --html ./tmp-demo/report.html
+          test -s ./tmp-demo/report.html
+          ./modelwarden scan --format sarif --out ./tmp-demo/report.sarif ./tmp-demo
+          test -s ./tmp-demo/report.sarif
+          ./modelwarden inspect ./tmp-demo/obfuscated_stack.pkl
+          ./modelwarden scan --fail-on low ./tmp-demo/benign_linear.safetensors
+          ! ./modelwarden scan --fail-on high ./tmp-demo/malicious_rce.pt

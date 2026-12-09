@@ -55,6 +55,13 @@ func TestScoreFindingsExplainable(t *testing.T) {
 		t.Fatalf("expected SAFE(0), got %+v", safe)
 	}
 
+	singleCrit := ScoreFindings([]model.Finding{
+		{RuleID: "MW-PKL-001", Severity: model.SeverityCritical, Title: "OS RCE"},
+	})
+	if singleCrit.Score != 80 || singleCrit.Rating != "CRITICAL" {
+		t.Fatalf("expected single CRITICAL finding to rate CRITICAL(80), got %+v", singleCrit)
+	}
+
 	findings := []model.Finding{
 		{RuleID: "MW-PKL-001", Severity: model.SeverityCritical, Title: "OS RCE"},
 		{RuleID: "MW-META-001", Severity: model.SeverityHigh, Title: "Leaked Token"},
