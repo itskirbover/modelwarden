@@ -159,8 +159,7 @@ func computeStats(name, dtype string, shape []int64, totalElems int64, vals []fl
 
 	st.ZeroFraction = float64(zeros) / float64(len(finite))
 	minV, maxV := finite[0], finite[0]
-	sum := 0.0
-	sumSq := 0.0
+	maxAbs := 0.0
 	for _, v := range finite {
 		if v < minV {
 			minV = v
@@ -168,39 +167,54 @@ func computeStats(name, dtype string, shape []int64, totalElems int64, vals []fl
 		if v > maxV {
 			maxV = v
 		}
-		sum += v
-		sumSq += v * v
+		if a := math.Abs(v); a > maxAbs {
+			maxAbs = a
+		}
 	}
 
 	n := float64(len(finite))
-	mean := sum / n
-	st.Mean = mean
 	st.Min = minV
 	st.Max = maxV
-	st.L2Norm = math.Sqrt(sumSq)
+
+	if maxAbs == 0 {
+		return st
+	}
+
+	// Scale by maxAbs before squaring/4th-powering to avoid Inf/NaN overflow on extreme finite values (e.g. 1e200).
+	scaledSum := 0.0
+	scaledSumSq := 0.0
+	for _, v := range finite {
+		sv := v / maxAbs
+		scaledSum += sv
+		scaledSumSq += sv * sv
+	}
+	scaledMean := scaledSum / n
+	st.Mean = scaledMean * maxAbs
+	st.L2Norm = math.Sqrt(scaledSumSq) * maxAbs
 
 	m2 := 0.0
 	m4 := 0.0
 	for _, v := range finite {
-		d := v - mean
+		d := v/maxAbs - scaledMean
 		d2 := d * d
 		m2 += d2
 		m4 += d2 * d2
 	}
-	variance := m2 / n
-	st.StdDev = math.Sqrt(variance)
+	scaledVar := m2 / n
+	scaledStd := math.Sqrt(scaledVar)
+	st.StdDev = scaledStd * maxAbs
 
-	if st.StdDev > 1e-12 {
+	if scaledStd > 1e-12 {
 		maxZ := 0.0
 		for _, v := range finite {
-			z := math.Abs(v-mean) / st.StdDev
+			z := math.Abs(v/maxAbs-scaledMean) / scaledStd
 			if z > maxZ {
 				maxZ = z
 			}
 		}
 		st.MaxAbsZScore = maxZ
-		// Excess kurtosis (Gaussian = 0)
-		st.Kurtosis = (m4/n)/(variance*variance) - 3.0
+		// Excess kurtosis (Gaussian = 0), invariant to positive scale factor maxAbs.
+		st.Kurtosis = (m4/n)/(scaledVar*scaledVar) - 3.0
 	}
 
 	return st
